@@ -63,7 +63,7 @@ dialog::backdrop{background:#000b}
 .hint2{color:var(--dim);font-size:14px;margin:16px 0 8px}.pr{display:flex;gap:8px}.pr input{flex:1;min-width:0;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px}.pr button{background:#f4f4f6;color:#000;border-radius:12px;padding:0 18px;font-weight:700}
 .sh .scanbtn{border:1px solid var(--line);border-radius:12px;padding:0 14px;color:var(--text);font-weight:600}
 #sc{max-height:88vh;overflow:auto}.fh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.fh b{font-size:22px}.fh button{font-weight:700;padding:6px 4px}
-.fr{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.fr img,.fr .th{width:110px;aspect-ratio:0.705;object-fit:contain;border-radius:8px;background:#222;flex:none}.fr .rt{flex:1;min-width:0;display:flex;align-items:center}
+.fr{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.fr img,.fr .th{width:110px;aspect-ratio:0.705;object-fit:contain;border-radius:8px;background:#222;flex:none}.fr .rt{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
 .fr input{width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
 .fb{display:flex;gap:8px;width:100%}.fb button{flex:1;border-radius:12px;padding:10px 6px;font-weight:700;color:#fff;font-size:14px}.fb .f{background:var(--fan)}.fb .p{background:var(--prime)}.fb .on{opacity:.55}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#fff;color:#000;padding:10px 16px;border-radius:999px;font-weight:600;z-index:40;display:none;max-width:90vw;text-align:center}
@@ -96,7 +96,7 @@ dialog::backdrop{background:#000b}
 </section>
 <input type="file" id="sf" accept="image/*" multiple hidden>
 <dialog class="panel" id="sc"><div class="fh"><b id="sn"></b><button id="sd">Done</button></div><div id="sl"></div></dialog>
-<dialog class="panel" id="shp"><b>Save this link</b><p class="hint2" id="shi"></p><input id="shf" type="text" placeholder="Search your titles" autocomplete="off" style="width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px"><div id="shl" style="max-height:42vh;overflow:auto;margin:6px 0"></div><button class="svc ghost" id="shc">Cancel</button></dialog>
+<dialog class="panel" id="shp"><b>Save this link</b><p class="hint2" id="shi"></p><input id="shf" type="text" placeholder="Search your titles" autocomplete="off" style="width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px"><div id="shl" style="max-height:60vh;overflow:auto;margin:6px 0"></div><button class="svc ghost" id="shc">Cancel</button></dialog>
 <div id="toast" role="status"></div>
 
 <script>
@@ -348,31 +348,39 @@ $('ts').onclick=async()=>{
   const t=await nameItem(cur.id,typed);if(!t){toast('Could not name this one');return}
   $('sheet').close();render();toast('Named “'+t+'”');
 };
-function saveShared(m,url,svc){
-  const sv=svc||m.service;
-  if(!m.title){const it=saved.added.find(x=>x.id===m.id);if(it)it.service=sv}   // a blank poster follows the app the link came from, so tapping it opens that link
+async function saveShared(m,url,svc,typed){
+  const sv=svc||m.service,wasBlank=!m.title;let name=m.title;
+  const t=(typed||'').replace(/\s+/g,' ').trim();
+  if(wasBlank&&t.length>1)name=(await nameItem(m.id,t))||'';          // tidy spelling/year when it clearly matches a real title, else keep what was typed
+  if(wasBlank){const it=saved.added.find(x=>x.id===m.id);if(it)it.service=sv}   // a blank poster follows the app the link came from
   saved.links[linkKey(m,sv)]=url;
-  if(persist()){render();toast('Linked '+(m.title?'to '+m.title:'to that poster')+' ('+LABEL[sv]+')')}
+  if(persist()){render();toast('Linked '+(name?'to '+name:'to that poster')+' ('+LABEL[sv]+')')}
 }
 function openSharePicker(sh){
-  let showAll=false;const sv=sh.svc;
-  $('shi').textContent=(sv?LABEL[sv]+' link':'Link')+' received. Tap the poster it belongs to.';
+  let showAll=false;const sv=sh.svc,guess=sh.cands[0]||'';
+  $('shi').textContent=(sv?LABEL[sv]+' link':'Link')+' received. Find the movie it belongs to'+(guess?'. The title is a guess from the share, so fix it if it is wrong.':'.');
   $('shf').value='';
   const draw=()=>{
     const box=$('shl');box.textContent='';$('shf').hidden=!showAll;
     const f=normT($('shf').value);
     let rows=all().filter(m=>showAll?(!f||(m.title&&normT(m.title).includes(f))):!m.title);
-    const done=m=>!!savedLink(m,sv||m.service);
-    rows=rows.sort((a,b)=>done(a)-done(b));      // posters that already have a link for this app go last
+    const done=(m,s)=>!!savedLink(m,s||m.service);
+    rows=rows.sort((a,b)=>done(a,sv)-done(b,sv));      // pictures that already have a link for this app go last
     if(!rows.length){const n=document.createElement('p');n.id='note';n.textContent=showAll?'Nothing matches that.':'No blank posters yet. Scan a screenshot first.';box.appendChild(n)}
-    const grid=document.createElement('div');grid.className='pg';
     rows.slice(0,60).forEach(m=>{
-      const b=document.createElement('button');b.setAttribute('aria-label',m.title||'Untitled poster');b.appendChild(poster(m));
-      if(m.title){const c=document.createElement('span');c.className='cap';c.textContent=m.title;b.appendChild(c)}
-      if(done(m)){const k=document.createElement('span');k.className='ok';k.textContent='Linked';b.appendChild(k)}
-      b.onclick=()=>{$('shp').close();saveShared(m,sh.url,sv)};grid.appendChild(b);
+      const row=document.createElement('div');row.className='fr';row.appendChild(poster(m));
+      const rt=document.createElement('div');rt.className='rt';
+      const inp=document.createElement('input');inp.type='text';inp.setAttribute('aria-label','Title');
+      if(m.title){inp.value=m.title;inp.readOnly=true}else{inp.value=guess;inp.placeholder='Type the title'}
+      rt.appendChild(inp);
+      const fb=document.createElement('div');fb.className='fb';
+      (sv?[sv]:['fandango','prime']).forEach(s=>{
+        const b=document.createElement('button');b.className=s==='prime'?'p':'f';
+        b.textContent=done(m,s)?'Linked ✓ · replace':'Link to '+LABEL[s];
+        b.onclick=()=>{$('shp').close();saveShared(m,sh.url,s,m.title?'':inp.value)};fb.appendChild(b);
+      });
+      rt.appendChild(fb);row.appendChild(rt);box.appendChild(row);
     });
-    box.appendChild(grid);
     const t=document.createElement('button');t.className='svc ghost';t.textContent=showAll?'Show blank posters only':'Show titled movies too';t.onclick=()=>{showAll=!showAll;draw()};box.appendChild(t);
   };
   $('shf').oninput=draw;draw();$('shp').showModal();
