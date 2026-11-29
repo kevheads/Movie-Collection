@@ -79,7 +79,7 @@ dialog::backdrop{background:#000b}
 <main class="grid" id="grid"></main>
 <div id="bar2"><button id="cancel">Done</button><button class="rm" id="rm">Remove</button></div>
 
-<dialog class="sheet" id="sheet"><div class="mv" id="mv"></div><div class="pr" id="tn" hidden><input id="tl" type="text" placeholder="Add the title" autocomplete="off" aria-label="Title"><button id="ts">Save</button></div><button class="svc p" id="op">Prime Video</button><button class="svc f" id="of">Fandango</button><button class="svc ghost" id="oc">Change cover</button><p class="hint2">If it opens the website, open the title in the Prime or Fandango app, tap Share, copy the link, and paste it here.</p><div class="pr"><input id="pl" type="text" placeholder="Paste the app link" autocomplete="off" aria-label="App link"><button id="ps">Save</button></div><button class="svc ghost" id="pc" hidden>Clear saved links</button></dialog>
+<dialog class="sheet" id="sheet"><div class="mv" id="mv"></div><div class="pr" id="tn" hidden><input id="tl" type="text" placeholder="Add the title" autocomplete="off" aria-label="Title"><button id="ts">Save</button></div><button class="svc p" id="op">Prime Video</button><button class="svc f" id="of">Fandango</button><button class="svc ghost" id="oc">Change cover</button><button class="svc ghost" id="ou">Upload my own photo</button><p class="hint2">If it opens the website, open the title in the Prime or Fandango app, tap Share, copy the link, and paste it here.</p><div class="pr"><input id="pl" type="text" placeholder="Paste the app link" autocomplete="off" aria-label="App link"><button id="ps">Save</button></div><button class="svc ghost" id="pc" hidden>Clear saved links</button></dialog>
 
 <dialog class="panel" id="cp"><b id="ct"></b><div class="cv" id="cv"></div><p id="cn" style="color:var(--dim);margin:0 0 10px"></p><button class="svc ghost" id="cr">Use original cover</button><button class="svc ghost" id="cx">Close</button></dialog>
 
@@ -95,6 +95,7 @@ dialog::backdrop{background:#000b}
   <div id="rs"></div>
 </section>
 <input type="file" id="sf" accept="image/*" multiple hidden>
+<input type="file" id="up" accept="image/*" hidden>
 <dialog class="panel" id="sc"><div class="fh"><b id="sn"></b><button id="sd">Done</button></div><div id="sl"></div></dialog>
 <dialog class="panel" id="shp"><b>Save this link</b><p class="hint2" id="shi"></p><input id="shf" type="text" placeholder="Search your titles" autocomplete="off" style="width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px"><div id="shl" style="max-height:60vh;overflow:auto;margin:6px 0"></div><button class="svc ghost" id="shc">Cancel</button></dialog>
 <div id="toast" role="status"></div>
@@ -230,15 +231,28 @@ $('oc').onclick=async()=>{
   const m=cur,id=m.id;$('sheet').close();
   $('ct').textContent='Cover for '+m.title;$('cn').textContent='Finding covers…';$('cv').textContent='';$('cp').showModal();
   if(cctl)cctl.abort();cctl=new AbortController();
+  $('cr').onclick=()=>{delete saved.posters[id];persist();render();$('cp').close();toast('Original cover restored')};
   let list=[];try{list=await covers(m,cctl.signal)}catch(e){}
   if(cctl.signal.aborted)return;
   $('cn').textContent=list.length?'Tap a cover to use it.':'No covers found for this title.';
   list.forEach(u=>{const b=document.createElement('button');if(u===m.poster)b.className='cur';b.setAttribute('aria-label','Use this cover');
     const i=document.createElement('img');i.loading='lazy';i.alt='';i.onerror=()=>b.remove();i.src=u;b.appendChild(i);
     b.onclick=()=>{saved.posters[id]=u;persist();render();$('cp').close();toast('Cover updated')};$('cv').appendChild(b)});
-  $('cr').onclick=()=>{delete saved.posters[id];persist();render();$('cp').close();toast('Original cover restored')};
 };
 $('cx').onclick=()=>{if(cctl)cctl.abort();$('cp').close()};
+$('ou').onclick=()=>$('up').click();
+$('up').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f||!cur)return;
+  const id=cur.id;
+  try{
+    const url=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{
+      const sc=Math.min(1,500/im.width,750/im.height),w=Math.max(1,Math.round(im.width*sc)),h=Math.max(1,Math.round(im.height*sc)),c=document.createElement('canvas');
+      c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);res(c.toDataURL('image/jpeg',0.82))};im.onerror=rej;im.src=fr.result};fr.onerror=rej;fr.readAsDataURL(f)});
+    const prev=saved.posters[id];saved.posters[id]=url;
+    if(!persist()){if(prev)saved.posters[id]=prev;else delete saved.posters[id];return}
+    $('sheet').close();render();toast('Photo saved');
+  }catch(err){toast('Could not use that photo')}
+};
 $('cp').addEventListener('click',e=>{if(e.target===$('cp')){if(cctl)cctl.abort();$('cp').close()}});
 
 
@@ -509,6 +523,7 @@ async function choose(m){
   const d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');b.textContent=m.title;s.textContent=(m.kind==='show'?'TV':'Movie')+(m.year?', '+m.year:'');d.append(b,s);top.appendChild(d);rs.appendChild(top);
   let pick=[],art={seasons:[]},mode='all';
   const box=document.createElement('div'),btns=document.createElement('div');rs.append(box,btns);
+  itunesArt(m).then(a=>{if(a[0]){m.poster=a[0];const old=top.firstChild;if(old)old.replaceWith(poster(m))}}).catch(()=>{});   // Apple's cover replaces the Wikipedia one when it arrives
   if(m.kind==='show'){
     box.innerHTML='<p id="note">Loading seasons…</p>';
     art=(await maze(m.title))||{seasons:[]};
