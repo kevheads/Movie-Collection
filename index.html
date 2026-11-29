@@ -366,7 +366,7 @@ function openSharePicker(sh){
     let rows=all().filter(m=>showAll?(!f||(m.title&&normT(m.title).includes(f))):!m.title);
     const done=(m,s)=>!!savedLink(m,s||m.service);
     rows=rows.sort((a,b)=>done(a,sv)-done(b,sv));      // pictures that already have a link for this app go last
-    if(!rows.length){const n=document.createElement('p');n.id='note';n.textContent=showAll?'Nothing matches that.':'No blank posters yet. Scan a screenshot first.';box.appendChild(n)}
+    if(!rows.length){const n=document.createElement('p');n.id='note';n.textContent=showAll?'Nothing matches that.':'No blank posters waiting. Add this one as a new movie below, or scan a screenshot first.';box.appendChild(n)}
     rows.slice(0,60).forEach(m=>{
       const row=document.createElement('div');row.className='fr';row.appendChild(poster(m));
       const rt=document.createElement('div');rt.className='rt';
@@ -381,6 +381,12 @@ function openSharePicker(sh){
       });
       rt.appendChild(fb);row.appendChild(rt);box.appendChild(row);
     });
+    const nb=document.createElement('div');nb.className='fr';
+    const nt=document.createElement('div');nt.className='th';const nr=document.createElement('div');nr.className='rt';
+    const ni=document.createElement('input');ni.type='text';ni.value=guess;ni.placeholder='Type the title';ni.setAttribute('aria-label','Title for a new movie');
+    const nf=document.createElement('div');nf.className='fb';const na=document.createElement('button');na.className=sv==='prime'?'p':'f';na.textContent='Not one of these: add as a new movie';
+    na.onclick=()=>{const v=ni.value.replace(/\s+/g,' ').trim();if(v.length<2){toast('Type the title first');return}$('shp').close();addSharedNew(v,sh,true)};
+    nf.appendChild(na);nr.append(ni,nf);nb.append(nt,nr);box.appendChild(nb);
     const t=document.createElement('button');t.className='svc ghost';t.textContent=showAll?'Show blank posters only':'Show titled movies too';t.onclick=()=>{showAll=!showAll;draw()};box.appendChild(t);
   };
   $('shf').oninput=draw;draw();$('shp').showModal();
@@ -406,12 +412,26 @@ async function resolveTitle(q,noArt){
     return best;
   }catch(e){return null}
 }
+async function addSharedNew(title,sh,force){
+  toast('Looking up “'+title+'”…');
+  const r=await resolveTitle(title);
+  if(!r&&!force){openSharePicker(sh);return}
+  const item=r||{title,year:0,poster:'',kind:'movie'},svc=sh.svc||saved.preferred||'fandango';
+  const dupe=all().find(x=>x.title&&normT(x.title)===normT(item.title));
+  if(dupe){saveShared(dupe,sh.url,sh.svc);return}
+  const id=slug(item.title,item.year||'')+'-'+svc,key=id+'|'+svc;
+  saved.added.push({id,title:item.title,year:item.year||0,service:svc,genres:[],poster:item.poster,order:Date.now(),kind:item.kind,...(item.kind==='show'?{season:'all'}:{})});
+  saved.links[key]=sh.url;
+  if(!persist()){saved.added.pop();delete saved.links[key];return}
+  render();toast('Added '+item.title+' to '+LABEL[svc]);
+}
 function handleShare(){
   const q=new URLSearchParams(location.search);
   if(!q.get('url')&&!q.get('text')&&!q.get('title'))return;
   try{history.replaceState(null,'',location.pathname)}catch(e){}
   const sh=parseShare(q);
   if(!sh.url){toast('That share has no link in it');return}
+  if(!all().some(m=>!m.title)&&sh.cands.length){addSharedNew(sh.cands[0],sh,false);return}   // nothing blank to link to: add it as a new movie with its poster
   openSharePicker(sh);
 }
 /* ---- edit mode ---- */
