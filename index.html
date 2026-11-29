@@ -146,7 +146,7 @@ function shown(){
 }
 function poster(m,cls){
   if(!m.poster)return Object.assign(document.createElement('div'),{className:'th'});
-  const i=document.createElement('img');i.alt=m.title;i.loading='lazy';i.draggable=false;
+  const i=document.createElement('img');i.alt=m.title;i.loading='lazy';i.draggable=false;i.referrerPolicy='no-referrer';
   if(cls)i.className=cls;
   i.onerror=()=>{const d=document.createElement('div');d.className='ph';d.style.background='linear-gradient(160deg,hsl('+hue(m.title)+' 45% 30%),hsl('+((hue(m.title)+40)%360)+' 50% 14%))';d.textContent=m.title;i.replaceWith(d)};
   i.src=m.poster;return i;
@@ -187,29 +187,19 @@ $('ps').onclick=()=>{
   const v=$('pl').value.trim();
   if(!/^https?:\/\//i.test(v)){toast('Paste a link that starts with https://');return}
   let svc=cur.service;if(/fandango|vudu/i.test(v))svc='fandango';else if(/primevideo|amazon|\ba\.co\b/i.test(v))svc='prime';
-  saved.links[linkKey(cur,svc)]=v;persist();$('pl').value='';refreshSheet();toast('Link saved for '+LABEL[svc]);
+  saved.links[linkKey(cur,svc)]=v;useFandangoArt(cur,v,svc);persist();render();$('pl').value='';refreshSheet();toast('Link saved for '+LABEL[svc]);
 };
 $('pc').onclick=()=>{delete saved.links[linkKey(cur,'prime')];delete saved.links[linkKey(cur,'fandango')];persist();refreshSheet();toast('Saved links cleared')};
 $('sort').onchange=render;
 
 /* ---- cover picker (Apple, Wikipedia, TVMaze) ---- */
-const sameName=(a,b)=>{const n=v=>v.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),l=n(a),r=n(b);return l===r||r.startsWith(l+' ')||l.startsWith(r+' ')};
 const okCover=u=>u&&(u.startsWith('data:')||!/logo|\.svg|banner|flag|icon|symbol/i.test(u));
-function jsonp(url){return new Promise((res,rej)=>{const cb='cb'+Date.now()+Math.floor(Math.random()*1e4),sc=document.createElement('script'),done=()=>{clearTimeout(t);delete window[cb];sc.remove()},t=setTimeout(()=>{done();rej(new Error('timeout'))},8000);window[cb]=d=>{done();res(d)};sc.onerror=()=>{done();rej(new Error('failed'))};sc.src=url+'&callback='+cb;document.head.appendChild(sc)})}
 async function mazeArt(m,sig){
   const r=await fetch('https://api.tvmaze.com/singlesearch/shows?q='+encodeURIComponent(m.title),{signal:sig});if(!r.ok)return[];
   const sh=await r.json(),out=[];if(sh.image&&sh.image.original)out.push(sh.image.original);
   const [ir,sr]=await Promise.all([fetch('https://api.tvmaze.com/shows/'+sh.id+'/images',{signal:sig}),fetch('https://api.tvmaze.com/shows/'+sh.id+'/seasons',{signal:sig})]);
   if(ir.ok)(await ir.json()).forEach(i=>{if(i.type==='poster'&&i.resolutions&&i.resolutions.original)out.push(i.resolutions.original.url)});
   if(sr.ok){const ss=await sr.json(),mine=ss.find(x=>x.number===m.season&&x.image&&x.image.original);if(mine)out.unshift(mine.image.original);ss.forEach(x=>{if(x.image&&x.image.original)out.push(x.image.original)})}
-  return out;
-}
-async function itunesArt(m){
-  const ent=m.kind==='show'?'tvSeason':'movie',out=[];
-  for(const term of [m.title+' '+m.year,m.title]){
-    try{const d=await jsonp('https://itunes.apple.com/search?term='+encodeURIComponent(term)+'&entity='+ent+'&limit=12&country=US');
-      (d.results||[]).map(h=>({h,n:h.trackName||h.collectionName||''})).filter(x=>x.h.artworkUrl100&&(sameName(x.n,m.title)||x.n.toLowerCase().includes(m.title.toLowerCase()))).map(x=>({u:x.h.artworkUrl100.replace('http://','https://').replace('100x100bb','600x600bb'),g:m.year&&x.h.releaseDate?Math.abs(+x.h.releaseDate.slice(0,4)-m.year):99})).sort((a,b)=>a.g-b.g).forEach(x=>out.push(x.u))}catch(e){}
-  }
   return out;
 }
 async function wikiArt(m,sig){
@@ -222,8 +212,10 @@ async function wikiArt(m,sig){
   return Object.values(((await r2.json()).query||{}).pages||{}).filter(it=>{const i=it.imageinfo&&it.imageinfo[0];if(!i)return false;if(/poster|cover|key art/i.test(it.title||''))return true;return (i.thumbheight||0)>=280&&(i.thumbheight||0)>(i.thumbwidth||0)}).map(it=>it.imageinfo[0].thumburl||it.imageinfo[0].url).filter(Boolean);
 }
 async function covers(m,sig){
-  const out=[],add=u=>{if(okCover(u)&&!out.includes(u))out.push(u)};add(m.poster);
-  const parts=await Promise.all([m.kind==='show'?mazeArt(m,sig):Promise.resolve([]),itunesArt(m),wikiArt(m,sig)].map(p=>p.catch(()=>[])));
+  const out=[],add=u=>{if(okCover(u)&&!out.includes(u))out.push(u)};
+  add(fandangoPoster(savedLink(m,'fandango')));   // the cover Fandango itself shows, when this title has a saved Fandango link
+  add(m.poster);
+  const parts=await Promise.all([m.kind==='show'?mazeArt(m,sig):Promise.resolve([]),wikiArt(m,sig)].map(p=>p.catch(()=>[])));
   parts.flat().forEach(add);return out.slice(0,18);
 }
 let cctl=null;
@@ -362,12 +354,15 @@ $('ts').onclick=async()=>{
   const t=await nameItem(cur.id,typed);if(!t){toast('Could not name this one');return}
   $('sheet').close();render();toast('Named “'+t+'”');
 };
+// Fandango at Home serves every poster at images2.vudu.com/poster2/<number from the details link>-338
+function fandangoPoster(u){u=String(u||'');if(!/fandango|vudu/i.test(u))return '';const m=u.match(/\/details\/[^/?#]+\/(\d+)/);return m?'https://images2.vudu.com/poster2/'+m[1]+'-338':''}
+function useFandangoArt(m,url,svc){const fp=svc==='fandango'?fandangoPoster(url):'';if(fp&&!String(m.poster||'').startsWith('data:')&&!saved.posters[m.id])saved.posters[m.id]=fp}
 async function saveShared(m,url,svc,typed){
   const sv=svc||m.service,wasBlank=!m.title;let name=m.title;
   const t=(typed||'').replace(/\s+/g,' ').trim();
   if(wasBlank&&t.length>1)name=(await nameItem(m.id,t))||'';          // tidy spelling/year when it clearly matches a real title, else keep what was typed
   if(wasBlank){const it=saved.added.find(x=>x.id===m.id);if(it)it.service=sv}   // a blank poster follows the app the link came from
-  saved.links[linkKey(m,sv)]=url;
+  saved.links[linkKey(m,sv)]=url;useFandangoArt(m,url,sv);
   if(persist()){render();toast('Linked '+(name?'to '+name:'to that poster')+' ('+LABEL[sv]+')')}
 }
 function openSharePicker(sh){
@@ -418,11 +413,7 @@ async function resolveTitle(q,noArt){
     }
     if(!best)return null;
     if(noArt)return best;
-    const wikiPoster=best.poster;
-    let art=[];
-    try{art=await itunesArt(best)}catch(e){}
-    if(!art.length&&best.kind==='show'){const mz=await maze(best.title);if(mz&&mz.poster)art=[mz.poster]}
-    best.poster=art[0]||wikiPoster||'';
+    if(!best.poster&&best.kind==='show'){const mz=await maze(best.title);if(mz&&mz.poster)best.poster=mz.poster}
     return best;
   }catch(e){return null}
 }
@@ -431,6 +422,7 @@ async function addSharedNew(title,sh,force){
   const r=await resolveTitle(title);
   if(!r&&!force){openSharePicker(sh);return}
   const item=r||{title,year:0,poster:'',kind:'movie'},svc=sh.svc||saved.preferred||'fandango';
+  const fp=fandangoPoster(sh.url);if(fp)item.poster=fp;      // Fandango's own cover wins when the link is a Fandango one
   const dupe=all().find(x=>x.title&&normT(x.title)===normT(item.title));
   if(dupe){saveShared(dupe,sh.url,sh.svc);return}
   const id=slug(item.title,item.year||'')+'-'+svc,key=id+'|'+svc;
@@ -523,7 +515,6 @@ async function choose(m){
   const d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');b.textContent=m.title;s.textContent=(m.kind==='show'?'TV':'Movie')+(m.year?', '+m.year:'');d.append(b,s);top.appendChild(d);rs.appendChild(top);
   let pick=[],art={seasons:[]},mode='all';
   const box=document.createElement('div'),btns=document.createElement('div');rs.append(box,btns);
-  itunesArt(m).then(a=>{if(a[0]){m.poster=a[0];const old=top.firstChild;if(old)old.replaceWith(poster(m))}}).catch(()=>{});   // Apple's cover replaces the Wikipedia one when it arrives
   if(m.kind==='show'){
     box.innerHTML='<p id="note">Loading seasons…</p>';
     art=(await maze(m.title))||{seasons:[]};
