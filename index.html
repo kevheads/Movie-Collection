@@ -67,11 +67,21 @@ dialog::backdrop{background:#000b}
 .fr input{width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
 .fb{display:flex;gap:8px;width:100%}.fb button{flex:1;border-radius:12px;padding:10px 6px;font-weight:700;color:#fff;font-size:14px}.fb .f{background:var(--fan)}.fb .p{background:var(--prime)}.fb .on{opacity:.55}
 .card.dragging{opacity:.3}.card.ghost{position:fixed;z-index:60;pointer-events:none;transform:scale(1.06);box-shadow:0 14px 34px #000d;opacity:.96}
+.top #lst{position:absolute;left:8px;width:44px;height:44px;display:flex;align-items:center;justify-content:center}
+#lv{position:fixed;inset:0;z-index:20;background:var(--bg);display:none;flex-direction:column;max-width:720px;margin-inline:auto;padding-top:env(safe-area-inset-top,0px)}
+#lv.open{display:flex}#lvh{align-self:center;white-space:nowrap}
+#lvl{overflow:auto;flex:1;padding:0 16px 40px}
+.lh{position:sticky;top:0;background:var(--bg);color:var(--dim);font-weight:700;font-size:13px;letter-spacing:.12em;padding:12px 0 4px}
+.lr{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #1a1c23;cursor:pointer}
+.lr img,.lr .th{width:40px;aspect-ratio:0.705;object-fit:contain;border-radius:5px;background:#222;flex:none}
+.lr .tx{flex:1;min-width:0}.lr b{display:block;font-size:16px;overflow-wrap:anywhere}.lr small{color:var(--dim)}
+.lr .tg{font-size:10px;font-weight:700;color:#000;padding:2px 7px;border-radius:999px}.lr .tg.p{background:var(--prime)}.lr .tg.f{background:var(--fan)}
+.lr .mo{width:36px;height:36px;border-radius:50%;font-size:18px;color:var(--dim)}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#fff;color:#000;padding:10px 16px;border-radius:999px;font-weight:600;z-index:40;display:none;max-width:90vw;text-align:center}
 </style>
 </head>
 <body>
-<div class="top"><header><h1 id="h">My Movies</h1><button id="srch" aria-label="Search and add">🔍</button></header>
+<div class="top"><header><button id="lst" aria-label="Show a list of all my movies"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg></button><h1 id="h">My Movies</h1><button id="srch" aria-label="Search and add">🔍</button></header>
 <div class="bar">
   <select id="sort" aria-label="Sort"><option value="default">Sort</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option><option value="newest">Newest</option><option value="oldest">Oldest</option></select>
   <button id="flt">Filters</button>
@@ -80,7 +90,7 @@ dialog::backdrop{background:#000b}
 <main class="grid" id="grid"></main>
 <div id="bar2"><button id="cancel">Done</button><button class="rm" id="rm">Remove</button></div>
 
-<dialog class="sheet" id="sheet"><div class="mv" id="mv"></div><div class="pr" id="tn" hidden><input id="tl" type="text" placeholder="Movie name" autocomplete="off" aria-label="Title"><button id="ts">Save</button></div><button class="svc p" id="op">Prime Video</button><button class="svc f" id="of">Fandango</button><button class="svc ghost" id="oc">Change cover</button><button class="svc ghost" id="ou">Upload my own photo</button><p class="hint2">If it opens the website, open the title in the Prime or Fandango app, tap Share, copy the link, and paste it here.</p><div class="pr"><input id="pl" type="text" placeholder="Paste the app link" autocomplete="off" aria-label="App link"><button id="ps">Save</button></div><button class="svc ghost" id="pc" hidden>Clear saved links</button></dialog>
+<dialog class="sheet" id="sheet"><div class="mv" id="mv"></div><div class="pr" id="tn" hidden><input id="tl" type="text" placeholder="Movie name" autocomplete="off" aria-label="Title"><input id="ty" type="text" inputmode="numeric" maxlength="4" placeholder="Year" autocomplete="off" aria-label="Year" style="flex:none;width:78px"><button id="ts">Save</button></div><button class="svc p" id="op">Prime Video</button><button class="svc f" id="of">Fandango</button><button class="svc ghost" id="oc">Change cover</button><button class="svc ghost" id="ou">Upload my own photo</button><p class="hint2">If it opens the website, open the title in the Prime or Fandango app, tap Share, copy the link, and paste it here.</p><div class="pr"><input id="pl" type="text" placeholder="Paste the app link" autocomplete="off" aria-label="App link"><button id="ps">Save</button></div><button class="svc ghost" id="pc" hidden>Clear saved links</button></dialog>
 
 <dialog class="panel" id="cp"><b id="ct"></b><div class="cv" id="cv"></div><p id="cn" style="color:var(--dim);margin:0 0 10px"></p><button class="svc ghost" id="cr">Use original cover</button><button class="svc ghost" id="cx">Close</button></dialog>
 
@@ -91,6 +101,7 @@ dialog::backdrop{background:#000b}
   <button class="svc ghost" id="fr">Reset</button><button class="svc p" id="fd">Done</button>
 </dialog>
 
+<section id="lv" aria-label="All my movies"><div class="sh"><b id="lvh">All movies</b><input id="lvq" type="text" placeholder="Filter" autocomplete="off" aria-label="Filter the list"><button id="lvx">Close</button></div><div id="lvl"></div></section>
 <section id="search" aria-label="Search and add">
   <div class="sh"><input id="q" type="text" placeholder="Search movies and shows" autocomplete="off" aria-label="Search"><button id="sb" class="scanbtn">Scan</button><button id="sx">Close</button></div>
   <div id="rs"></div>
@@ -106,8 +117,8 @@ const CATALOG=[{"id":"you-ve-got-mail-1998","title":"You've Got Mail","year":199
 const KEY='mymovies.library.v1',$=id=>document.getElementById(id);
 const GENRES=['Holiday','Romance','Comedy','Family','Classic','Drama','Action','Thriller','Sci-Fi','Animation','Musical','Adventure'];
 const LABEL={prime:'Prime Video',fandango:'Fandango'};
-let saved={removed:[],added:[],posters:{},links:{},preferred:'fandango',custom:{},names:{}};
-try{const p=JSON.parse(localStorage.getItem(KEY)||'{}');saved.removed=Array.isArray(p.removed)?p.removed:[];saved.added=Array.isArray(p.added)?p.added:[];saved.posters=p.posters&&typeof p.posters==='object'&&!Array.isArray(p.posters)?p.posters:{};saved.links=p.links&&typeof p.links==='object'&&!Array.isArray(p.links)?p.links:{};saved.preferred=p.preferred==='prime'?'prime':'fandango';const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};saved.custom=obj(p.custom);saved.names=obj(p.names)}catch(e){}
+let saved={removed:[],added:[],posters:{},links:{},preferred:'fandango',custom:{},names:{},years:{}};
+try{const p=JSON.parse(localStorage.getItem(KEY)||'{}');saved.removed=Array.isArray(p.removed)?p.removed:[];saved.added=Array.isArray(p.added)?p.added:[];saved.posters=p.posters&&typeof p.posters==='object'&&!Array.isArray(p.posters)?p.posters:{};saved.links=p.links&&typeof p.links==='object'&&!Array.isArray(p.links)?p.links:{};saved.preferred=p.preferred==='prime'?'prime':'fandango';const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};saved.custom=obj(p.custom);saved.names=obj(p.names);saved.years=obj(p.years)}catch(e){}
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(saved));return true}catch(e){toast('Could not save. Browser storage may be full.');return false}};
 {let fix=false;const t=x=>(typeof x==='string'&&x.includes('+')&&!/\s/.test(x))?x.replace(/\++/g,' ').trim():x;   // one-time repair of names like Rocky+Balboa
   saved.added.forEach(m=>{const n=t(m.title);if(n!==m.title){m.title=n;fix=true}});
@@ -116,7 +127,7 @@ const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(saved));return tr
 const F={service:'all',media:'all',genres:[]};
 let editing=false,sel=[],cur=null;
 
-const all=()=>[...CATALOG.filter(m=>!saved.removed.includes(m.id)),...saved.added].map(m=>{const n=saved.names[m.id],po=saved.posters[m.id];return(n||po)?{...m,...(n?{title:n}:{}),...(po?{poster:po}:{})}:m});
+const all=()=>[...CATALOG.filter(m=>!saved.removed.includes(m.id)),...saved.added].map(m=>{const n=saved.names[m.id],po=saved.posters[m.id],yr=saved.years[m.id];return(n||po||yr)?{...m,...(n?{title:n}:{}),...(po?{poster:po}:{}),...(yr?{year:yr}:{})}:m});
 const ord=m=>saved.custom[m.id]!==undefined?saved.custom[m.id]:(Object.keys(saved.custom).length?1e9+m.order:m.order);
 const slug=(t,y)=>(t+'-'+y).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
@@ -188,6 +199,31 @@ document.addEventListener('pointermove',e=>{if(drag){drag.x=e.clientX;drag.y=e.c
 document.addEventListener('pointerup',()=>endDrag(true));
 document.addEventListener('pointercancel',()=>endDrag(false));
 document.addEventListener('touchmove',e=>{if(drag&&e.cancelable)e.preventDefault()},{passive:false});
+/* ---- the A to Z list of every movie ---- */
+let listOpen=false;
+function drawList(){
+  const q=normT($('lvq').value),box=$('lvl'),items=all();box.textContent='';
+  $('lvh').textContent='All movies ('+items.length+')';
+  const named=items.filter(m=>m.title).sort((a,b)=>a.title.localeCompare(b.title,undefined,{sensitivity:'base'})),blank=items.filter(m=>!m.title);
+  const keep=m=>!q||normT(m.title||'untitled poster').includes(q);
+  const head=t=>{const h=document.createElement('div');h.className='lh';h.textContent=t;box.appendChild(h)};
+  const row=m=>{
+    const r=document.createElement('div');r.className='lr';r.tabIndex=0;r.appendChild(poster(m));
+    const tx=document.createElement('div');tx.className='tx';const b=document.createElement('b'),sm=document.createElement('small');
+    b.textContent=m.title||'Untitled poster';sm.textContent=m.kind==='show'?'TV'+(m.season&&m.season!=='all'?', season '+m.season:''):(m.year?String(m.year):'');tx.append(b,sm);r.appendChild(tx);
+    const tg=document.createElement('span');tg.className='tg '+(m.service==='prime'?'p':'f');tg.textContent=LABEL[m.service];r.appendChild(tg);
+    const mo=document.createElement('button');mo.className='mo';mo.textContent='⋯';mo.setAttribute('aria-label','Options for '+(m.title||'this poster'));mo.onclick=e=>{e.stopPropagation();openSheet(m)};r.appendChild(mo);
+    r.onclick=()=>openMovie(m);r.onkeydown=e=>{if(e.key==='Enter')openMovie(m)};
+    box.appendChild(r);
+  };
+  let last='',shown=0;
+  named.filter(keep).forEach(m=>{const c=m.title.trim().charAt(0).toUpperCase(),k=/[A-Z]/.test(c)?c:'#';if(k!==last){head(k);last=k}row(m);shown++});
+  const bl=blank.filter(keep);if(bl.length){head('NO TITLE YET');bl.forEach(m=>{row(m);shown++})}
+  if(!shown){const n=document.createElement('p');n.id='note';n.textContent=q?'Nothing matches that.':'Your list is empty.';box.appendChild(n)}
+}
+$('lst').onclick=()=>{listOpen=true;$('lvq').value='';$('lv').classList.add('open');drawList()};
+$('lvx').onclick=()=>{listOpen=false;$('lv').classList.remove('open')};
+$('lvq').addEventListener('input',drawList);
 function render(){
   const l=shown(),g=$('grid');
   $('h').textContent='My Movies ('+all().length+')';
@@ -211,7 +247,7 @@ function openSheet(m){
   cur=m;const mv=$('mv');mv.textContent='';mv.appendChild(poster(m));
   const d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');
   b.textContent=m.title||'Untitled poster';s.textContent=m.kind==='show'?'TV'+(m.season&&m.season!=='all'?', season '+m.season:''):(m.year?String(m.year):'');d.append(b,s);mv.appendChild(d);
-  $('pl').value='';$('tl').value=m.title||'';$('tn').hidden=false;refreshSheet();$('sheet').showModal();
+  $('pl').value='';$('tl').value=m.title||'';$('ty').value=m.year||'';$('tn').hidden=false;refreshSheet();$('sheet').showModal();
 }
 function refreshSheet(){
   const a=savedLink(cur,'prime'),b=savedLink(cur,'fandango');
@@ -224,7 +260,7 @@ $('ps').onclick=()=>{
   const v=$('pl').value.trim();
   if(!/^https?:\/\//i.test(v)){toast('Paste a link that starts with https://');return}
   let svc=cur.service;if(/fandango|vudu/i.test(v))svc='fandango';else if(/primevideo|amazon|\ba\.co\b/i.test(v))svc='prime';
-  saved.links[linkKey(cur,svc)]=v;useFandangoArt(cur,v,svc);persist();render();$('pl').value='';refreshSheet();toast('Link saved for '+LABEL[svc]);
+  saved.links[linkKey(cur,svc)]=v;useFandangoArt(cur,v,svc);persist();render();$('pl').value='';refreshSheet();toast('Link saved for '+LABEL[svc]);if(svc==='fandango')syncFandangoYear(cur.id,v);
 };
 $('pc').onclick=()=>{delete saved.links[linkKey(cur,'prime')];delete saved.links[linkKey(cur,'fandango')];persist();refreshSheet();toast('Saved links cleared')};
 $('sort').onchange=render;
@@ -378,7 +414,8 @@ function parseShare(q){
     .replace(/^\s*(check out|watch)\s+/i,'').replace(/\s+(is\s+)?(now\s+)?(streaming\s+)?(on|at)\s+(amazon\s+)?(prime video|fandango( at home)?|vudu)\b.*$/i,'').replace(/\s+/g,' ').trim();
   const cands=[q.get('title'),q.get('text')].filter(Boolean).map(clean).filter(t=>t.length>1&&t.length<90);
   const sm=url.match(/\/details\/([^/?#]+)\//);if(sm){try{cands.unshift(decodeURIComponent(sm[1]).replace(/[-_+]+/g,' ').trim())}catch(e){}}   // the name in the link comes first
-  return{url,svc,cands:[...new Set(cands.map(tidyName).filter(Boolean))]};
+  const ym=[q.get('title'),q.get('text')].map(t=>String(t||'').replace(/https?:\/\/[^\s<>"']+/g,' ')).join(' ').match(/\(((?:19|20)\d{2})\)/);
+  return{url,svc,cands:[...new Set(cands.map(tidyName).filter(Boolean))],year:ym?+ym[1]:0};
 }
 async function nameItem(id,typed){          // exactly what you typed, nothing is "corrected"
   const it=saved.added.find(x=>x.id===id);if(!it)return '';
@@ -386,10 +423,12 @@ async function nameItem(id,typed){          // exactly what you typed, nothing i
 }
 $('ts').onclick=()=>{
   const t=$('tl').value.replace(/\s+/g,' ').trim();if(!t){toast('Type a name first');return}
+  const yy=$('ty').value.trim(),y=yy===''?0:(/^\d{4}$/.test(yy)&&+yy>1880&&+yy<2100?+yy:-1);
+  if(y<0){toast('Year should be four digits, like 2004');return}
   const it=saved.added.find(x=>x.id===cur.id);
-  if(it)it.title=t;else saved.names[cur.id]=t;      // built-in movies keep their original and get a renamed copy
+  if(it){it.title=t;it.year=y}else{saved.names[cur.id]=t;if(y)saved.years[cur.id]=y;else delete saved.years[cur.id]}   // built-in movies keep their original and get an edited copy
   if(!persist())return;
-  $('sheet').close();render();toast('Renamed to “'+t+'”');
+  $('sheet').close();render();toast('Saved “'+t+'”'+(y?' ('+y+')':''));
 };
 // Fandango at Home serves every poster at images2.vudu.com/poster2/<number from the details link>-338
 function fandangoPoster(u){u=String(u||'');if(!/fandango|vudu/i.test(u))return '';const m=u.match(/\/details\/[^/?#]+\/(\d+)/);return m?'https://images2.vudu.com/poster2/'+m[1]+'-338':''}
@@ -400,7 +439,7 @@ async function saveShared(m,url,svc,typed){
   if(wasBlank&&t.length>1)name=(await nameItem(m.id,t))||'';          // tidy spelling/year when it clearly matches a real title, else keep what was typed
   if(wasBlank){const it=saved.added.find(x=>x.id===m.id);if(it)it.service=sv}   // a blank poster follows the app the link came from
   saved.links[linkKey(m,sv)]=url;useFandangoArt(m,url,sv);
-  if(persist()){render();toast('Linked '+(name?'to '+name:'to that poster')+' ('+LABEL[sv]+')')}
+  if(persist()){render();toast('Linked '+(name?'to '+name:'to that poster')+' ('+LABEL[sv]+')');if(sv==='fandango')syncFandangoYear(m.id,url)}
 }
 function openSharePicker(sh){
   let showAll=false,guess=sh.cands[0]||'';const sv=sh.svc;
@@ -454,6 +493,13 @@ async function fandangoInfo(url){
     return{title,year:y?+y[0]:0,kind:(c.type&&/series|season|episode/i.test(String(c.type[0])))?'show':'movie'};
   }catch(e){return null}finally{clearTimeout(t)}
 }
+// Once a Fandango link is attached, use the year Fandango itself shows for that title (silently skipped if it can't be reached).
+async function syncFandangoYear(id,url){
+  const fi=await fandangoInfo(url);if(!fi||!fi.year)return;
+  const it=saved.added.find(x=>x.id===id);
+  if(it){if(it.year===fi.year)return;it.year=fi.year}else{if(saved.years[id]===fi.year)return;saved.years[id]=fi.year}
+  if(persist())render();
+}
 // Wikipedia only supplies a year and a cover when a result really has the same name; it never changes the name.
 async function resolveTitle(q){
   try{
@@ -467,6 +513,7 @@ async function resolveTitle(q){
     }
     const match=items.filter(i=>scoreTitle(q,i.title)>0);
     const best=match.find(i=>i.poster)||match[0]||null;
+    if(best&&match.length>1&&new Set(match.map(i=>i.year)).size>1)best.ambiguous=true;
     if(best&&!best.poster&&best.kind==='show'){const mz=await maze(best.title);if(mz&&mz.poster)best.poster=mz.poster}
     return best;
   }catch(e){return null}
@@ -476,16 +523,20 @@ async function addSharedNew(title,sh,force){
   const fi=await fandangoInfo(sh.url),fp=fandangoPoster(sh.url);
   const name=tidyName((fi&&fi.title)||title);
   const r=await resolveTitle(name);
-  if(!r&&!fi&&!fp&&!force){openSharePicker(sh);return}      // nothing identified it and the link has no name: let the user type it
-  const item={title:name,year:(fi&&fi.year)||(r&&r.year)||0,poster:fp||(r&&r.poster)||'',kind:(fi&&fi.kind)||(r&&r.kind)||'movie'};
+  const hit=r&&!r.ambiguous?r:null;                        // two different films share this name: don't guess which one
+  if(!hit&&!fi&&!fp&&!force){openSharePicker(sh);return}    // nothing identified it and the link has no name: let the user type it
+  // Year: Fandango's own record first, then a year written in the share, then (Prime only) a clear Wikipedia match.
+  // For a Fandango link it is never a guess: blank is better than the wrong film's year (you can type it in the options sheet).
+  const year=(fi&&fi.year)||sh.year||(!fp&&hit?hit.year:0)||0;
+  const item={title:name,year,poster:fp||(hit&&hit.poster)||'',kind:(fi&&fi.kind)||(hit&&hit.kind)||'movie'};
   const svc=sh.svc||saved.preferred||'fandango';
-  const dupe=all().find(x=>x.title&&normT(x.title)===normT(item.title));
+  const dupe=all().find(x=>x.title&&normT(x.title)===normT(item.title)&&(!x.year||!item.year||x.year===item.year));   // same name AND same year (or one unknown)
   if(dupe){saveShared(dupe,sh.url,sh.svc);return}
   const id=slug(item.title,item.year||'')+'-'+svc,key=id+'|'+svc;
-  saved.added.push({id,title:item.title,year:item.year||0,service:svc,genres:[],poster:item.poster,order:Date.now(),kind:item.kind,...(item.kind==='show'?{season:'all'}:{})});
+  saved.added.push({id,title:item.title,year:item.year,service:svc,genres:[],poster:item.poster,order:Date.now(),kind:item.kind,...(item.kind==='show'?{season:'all'}:{})});
   saved.links[key]=sh.url;
   if(!persist()){saved.added.pop();delete saved.links[key];return}
-  render();toast('Added '+item.title+' to '+LABEL[svc]);
+  render();toast('Added '+item.title+(item.year?' ('+item.year+')':'')+' to '+LABEL[svc]);
 }
 function handleShare(){
   const q=new URLSearchParams(location.search);
@@ -531,8 +582,9 @@ async function summary(title,sig){
   const r=await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title.replace(/ /g,'_')),{signal:sig});
   if(!r.ok)return null;const d=await r.json();if(d.type==='disambiguation')return null;
   const src=(d.originalimage&&d.originalimage.source)||(d.thumbnail&&d.thumbnail.source)||'';
-  const y=((d.description||'')+' '+(d.extract||'')).match(/\b(19|20)\d{2}\b/);
-  return{title:clean(d.title||title),poster:src?thumb(src):'',year:y?+y[0]:new Date().getFullYear()};
+  const yr=t=>{const m=String(t||'').match(/\b(18[89]\d|19\d{2}|20\d{2})\b/);return m?+m[0]:0};
+  const year=yr(d.description)||yr(String(d.extract||'').split(/\.\s/)[0]);   // the opening sentence, not later mentions of remakes or sources
+  return{title:clean(d.title||title),poster:src?thumb(src):'',year};
 }
 async function maze(title,sig){
   try{const r=await fetch('https://api.tvmaze.com/singlesearch/shows?q='+encodeURIComponent(title),{signal:sig});if(!r.ok)return null;const s=await r.json();
@@ -602,6 +654,7 @@ function add(m,svc,mode,pick,art){
 }
 
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+const baseRender=render;render=function(){baseRender();if(listOpen)drawList()};
 render();drawF();handleShare();
 </script>
 </body>
