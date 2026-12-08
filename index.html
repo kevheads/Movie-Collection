@@ -78,15 +78,15 @@ dialog::backdrop{background:#000b}
 .lr .tx{flex:1;min-width:0}.lr b{display:block;font-size:16px;overflow-wrap:anywhere}.lr small{color:var(--dim)}
 .lr .tg{font-size:10px;font-weight:700;color:#000;padding:2px 7px;border-radius:999px}.lr .tg.p{background:var(--prime)}.lr .tg.f{background:var(--fan)}
 .lr .mo{width:36px;height:36px;border-radius:50%;font-size:18px;color:var(--dim)}
-.tabs{display:flex;margin:10px 16px 0;border:1px solid var(--line);border-radius:999px;overflow:hidden}
-.tabs button{flex:1;padding:10px 6px;font-weight:700;color:var(--dim)}
-.tabs button.on{background:#f4f4f6;color:#000}
+#h{cursor:pointer;padding:6px 12px;border-radius:12px;user-select:none;-webkit-user-select:none}
+#h::after{content:' ⇄';color:var(--dim);font-size:.7em}
+#h:active{background:#1a1b20}
+#h:focus-visible{outline:2px solid var(--prime);outline-offset:2px}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#fff;color:#000;padding:10px 16px;border-radius:999px;font-weight:600;z-index:40;display:none;max-width:90vw;text-align:center}
 </style>
 </head>
 <body>
 <div class="top"><header><button id="lst" aria-label="Show a list of all my movies"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg></button><h1 id="h">My Movies</h1><button id="srch" aria-label="Search and add">🔍</button></header>
-<div class="tabs" role="tablist"><button id="tc" role="tab" class="on" aria-selected="true">My Movies</button><button id="tw" role="tab" aria-selected="false">Wish List</button></div>
 <div class="bar" id="bar">
   <select id="sort" aria-label="Sort"><option value="default">Sort</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option><option value="newest">Newest</option><option value="oldest">Oldest</option></select>
   <button id="flt">Filters</button>
@@ -164,9 +164,12 @@ function openMovie(m,svc){
   const t=appTarget(m,svc);if(t.intent)location.assign(t.intent);else window.open(t.url,'_blank','noopener,noreferrer')}
 
 /* ---- grid ---- */
+// Alphabetical order ignores a leading "The", "A" or "An": "A Beautiful Mind" is filed under B, "The Lord of the Rings" under L.
+const sortKey=t=>{const s=String(t||'').trim().replace(/^[^A-Za-z0-9]+/,'');const k=s.replace(/^(?:the|an|a)\s+(?=\S)/i,'');return k||s};
+const byTitle=(a,b)=>sortKey(a.title).localeCompare(sortKey(b.title),undefined,{sensitivity:'base',numeric:true})||String(a.title).localeCompare(String(b.title));
 function shown(){
   let l=all().filter(m=>(F.service==='all'||m.service===F.service)&&(F.media==='all'||(m.kind==='show'?'show':'movie')===F.media)&&(!F.genres.length||F.genres.some(g=>(m.genres||[]).includes(g))));
-  const s=$('sort').value,c=(a,b)=>a.title.localeCompare(b.title);
+  const s=$('sort').value,c=byTitle;
   l.sort(s==='az'?c:s==='za'?(a,b)=>c(b,a):s==='newest'?(a,b)=>b.year-a.year||c(a,b):s==='oldest'?(a,b)=>a.year-b.year||c(a,b):(a,b)=>ord(a)-ord(b)||a.order-b.order);
   return l;
 }
@@ -267,7 +270,7 @@ let listOpen=false;
 function drawList(){
   const q=normT($('lvq').value),box=$('lvl'),items=all();box.textContent='';
   $('lvh').textContent='All movies ('+items.length+')';
-  const named=items.filter(m=>m.title).sort((a,b)=>a.title.localeCompare(b.title,undefined,{sensitivity:'base'})),blank=items.filter(m=>!m.title);
+  const named=items.filter(m=>m.title).sort(byTitle),blank=items.filter(m=>!m.title);
   const toks=q.split(' ').filter(Boolean),keep=m=>!toks.length||hasAll(haystack(m),toks);
   const head=t=>{const h=document.createElement('div');h.className='lh';h.textContent=t;box.appendChild(h)};
   const row=m=>{
@@ -280,7 +283,7 @@ function drawList(){
     box.appendChild(r);
   };
   let last='',shown=0;
-  named.filter(keep).forEach(m=>{const c=m.title.trim().charAt(0).toUpperCase(),k=/[A-Z]/.test(c)?c:'#';if(k!==last){head(k);last=k}row(m);shown++});
+  named.filter(keep).forEach(m=>{const c=sortKey(m.title).normalize('NFD').replace(/[\u0300-\u036f]/g,'').charAt(0).toUpperCase(),k=/[A-Z]/.test(c)?c:'#';if(k!==last){head(k);last=k}row(m);shown++});
   const bl=blank.filter(keep);if(bl.length){head('NO TITLE YET');bl.forEach(m=>{row(m);shown++})}
   if(!shown){const n=document.createElement('p');n.id='note';n.textContent=q?'Nothing matches that.':'Your list is empty.';box.appendChild(n)}
 }
@@ -290,11 +293,12 @@ $('lvq').addEventListener('input',drawList);
 /* ---- wish list: movies you want but don't have yet ---- */
 function syncTabs(){
   const w=tab==='wish';
-  $('tc').classList.toggle('on',!w);$('tw').classList.toggle('on',w);$('tc').setAttribute('aria-selected',String(!w));$('tw').setAttribute('aria-selected',String(w));
+  const h=$('h');h.setAttribute('role','button');h.tabIndex=0;h.setAttribute('aria-label',(w?'Wish List':'My Movies')+'. Tap to switch to '+(w?'My Movies':'your Wish List'));
   $('bar').hidden=w;$('lst').hidden=w;$('sb').hidden=w;       // sort/filter/edit, the A to Z list and Scan belong to the collection
 }
 function setTab(t){if(t===tab)return;if(editing)setEdit(false);tab=t;try{localStorage.setItem('mymovies.tab',t)}catch(e){}render()}
-$('tc').onclick=()=>setTab('library');$('tw').onclick=()=>setTab('wish');
+const flipTab=()=>setTab(tab==='wish'?'library':'wish');
+$('h').onclick=flipTab;$('h').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flipTab()}};
 function renderWish(){
   const g=$('grid');g.textContent='';$('h').textContent='Wish List ('+saved.wish.length+')';
   if(!saved.wish.length){g.innerHTML='<p class="empty">Your wish list is empty. Tap 🔍 to add movies you want to get.</p>';return}
@@ -328,6 +332,7 @@ function addWish(m){
   if(all().some(x=>x.title&&wishSame(x,m))){toast('You already have this one');return}
   if(saved.wish.some(x=>wishSame(x,m))){toast('Already on your wish list');return}
   saved.wish.unshift({id:'w-'+slug(m.title,m.year||'')+'-'+Date.now().toString(36),title:m.title,year:m.year||0,poster:m.poster||'',kind:m.kind==='show'?'show':'movie',added:Date.now()});
+  if(m.fid)saved.links[saved.wish[0].id+'|fandango']=fahDetails(m.title,m.fid);
   if(!persist()){saved.wish.shift();return}
   render();toast('Added to your wish list');$('search').classList.remove('open');$('q').value='';$('rs').textContent='';
 }
@@ -698,6 +703,7 @@ const W='https://en.wikipedia.org/w/api.php?format=json&origin=*&';
 function kindOf(t='',d=''){const b=(t+' '+d).toLowerCase();
   if(/soundtrack|album|novel|disambiguation|\bsong\b|\bactor\b|\bactress\b|\bproducer\b|\bdirector\b|\bcomposer\b|list of episodes|season \d/.test(b))return null;
   if(/television series|\btv series\b|sitcom|web series|miniseries|animated series/.test(b))return 'show';
+  if(/\b(?:television|tv|made-for-tv|made-for-television) (?:film|movie)\b/.test(b))return 'movie';
   if(/television|tv series/.test(b))return null;
   if(/\((film|movie)\)/i.test(t)||/\b(19|20)\d{2}\b.*\bfilm\b/i.test(d)||/\bfilm by\b/i.test(d))return 'movie';return null}
 const clean=t=>t.replace(/ \([^)]*(?:film|movie|TV special|TV series|television series|miniseries)[^)]*\)$/i,'').trim();
@@ -715,30 +721,72 @@ async function maze(title,sig){
     let seasons=[];try{const sr=await fetch('https://api.tvmaze.com/shows/'+s.id+'/seasons',{signal:sig});if(sr.ok)seasons=await sr.json()}catch(e){}
     return{poster:(s.image&&s.image.original)||'',seasons}}catch(e){return null}
 }
-let ctl=null,timer=null;
-async function find(q){
+let ctl=null,timer=null,fahDown=false;
+/* Fandango at Home's own catalog search (titleMagic = partial words work), then Wikipedia as a back-up */
+const FAH='https://apicache.vudu.com/api2/';
+const fahSlug=t=>String(t).replace(/[^A-Za-z0-9 ]+/g,'').trim().replace(/\s+/g,'-')||'title';
+const fahDetails=(t,id)=>'https://athome.fandango.com/content/browse/details/'+fahSlug(t)+'/'+id;
+async function searchFandango(q,sig){
+  const r=await fetch(FAH+'_type/contentSearch/titleMagic/'+encodeURIComponent(q)+'/count/24/offset/0/clientType/html5app/type/program/type/series/format/application*2Fjson',{signal:sig});
+  if(!r.ok)throw new Error('fandango '+r.status);
+  const d=JSON.parse((await r.text()).replace(/^\s*\/\*-secure-/,'').replace(/\*\/\s*$/,''));
+  const out=[],ids=new Set(),names=new Set();
+  (function walk(o){
+    if(!o||typeof o!=='object')return;
+    if(Array.isArray(o.title)&&Array.isArray(o.contentId)&&typeof o.title[0]==='string'){
+      const id=String(o.contentId[0]),type=String((o.type&&o.type[0])||'');
+      if(!ids.has(id)&&(!type||/program|series/.test(type))){
+        const show=/series/.test(type)||/\[TV Series\]\s*$/i.test(o.title[0]),title=o.title[0].replace(/\s*\[TV Series\]\s*$/i,'').trim();
+        const ym=[o.year,o.releaseTime,o.theatricalReleaseTime,o.releaseDate].map(v=>String(Array.isArray(v)?v[0]:(v||''))).join(' ').match(/\b(?:18|19|20)\d{2}\b/),year=ym?+ym[0]:0;
+        const key=normT(title)+'|'+year;
+        if(!names.has(key)){ids.add(id);names.add(key);out.push({id:'f'+id,fid:id,title,year,poster:'https://images2.vudu.com/poster2/'+id+'-338',kind:show?'show':'movie'})}
+      }
+      return;
+    }
+    for(const k in o)walk(o[k]);
+  })(d);
+  const nq=normT(q),starts=m=>normT(m.title).startsWith(nq)?1:0;
+  return out.map((m,i)=>({m,i})).sort((a,b)=>starts(b.m)-starts(a.m)||a.i-b.i).map(x=>x.m);      // titles that start with what you typed first
+}
+async function searchWiki(q,sig){
+  const get=u=>fetch(W+u,{signal:sig}).then(r=>r.json()).catch(e=>{if(e.name==='AbortError')throw e;return {}});
+  const enc=encodeURIComponent(q);
+  const [a,b]=await Promise.all([get('action=query&generator=prefixsearch&gpssearch='+enc+'&gpslimit=12&prop=description'),get('action=query&generator=search&gsrsearch='+enc+'&gsrlimit=12&prop=description')]);
+  const order=o=>Object.values((o.query&&o.query.pages)||{}).sort((x,y)=>(x.index||99)-(y.index||99));
+  const seen=new Set(),pages=[];
+  [...order(a),...order(b)].forEach(p=>{if(seen.has(p.pageid))return;seen.add(p.pageid);const k=kindOf(p.title,p.description);if(k)pages.push({p,k})});
+  return (await Promise.all(pages.slice(0,10).map(async({p,k})=>{
+    const sm=await summary(p.title,sig);if(!sm)return null;
+    const y=(p.description||'').match(/\b(19|20)\d{2}\b/);
+    return{title:sm.title,year:sm.year||(y?+y[0]:0),poster:sm.poster,kind:k,page:p.title,desc:p.description};
+  }))).filter(Boolean);
+}
+async function find(q,withWiki){
   if(ctl)ctl.abort();ctl=new AbortController();const sig=ctl.signal,rs=$('rs');
   rs.innerHTML='<p id="note">Searching…</p>';
+  let list=[],note='';
   try{
-    const r=await fetch(W+'action=query&generator=search&gsrsearch='+encodeURIComponent(q)+'&gsrlimit=12&prop=description',{signal:sig});
-    const d=await r.json();
-    const pages=Object.values((d.query&&d.query.pages)||{}).sort((a,b)=>(a.index||99)-(b.index||99)).map(p=>({p,k:kindOf(p.title,p.description)})).filter(x=>x.k).slice(0,8);
-    const out=(await Promise.all(pages.map(async({p,k})=>{
-      const s=await summary(p.title,sig);if(!s)return null;
-      const y=(p.description||'').match(/\b(19|20)\d{2}\b/);
-      return{title:s.title,year:s.year||(y?+y[0]:0),poster:s.poster,kind:k};
-    }))).filter(Boolean);
+    if(!fahDown){try{list=await searchFandango(q,sig)}catch(e){if(e.name==='AbortError')return;fahDown=true}}
     if(sig.aborted)return;
-    rs.textContent='';
-    if(!out.length){rs.innerHTML='<p id="note">No matches. Try fewer words.</p>';return}
-    out.forEach(m=>{const row=document.createElement('div');row.className='res';row.tabIndex=0;row.appendChild(poster(m));
-      const d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');
-      b.textContent=m.title;s.textContent=(m.kind==='show'?'TV':'Movie')+(m.year?', '+m.year:'');d.append(b,s);row.appendChild(d);
-      row.onclick=()=>choose(m);row.onkeydown=e=>{if(e.key==='Enter')choose(m)};rs.appendChild(row)});
-  }catch(e){if(e.name!=='AbortError')rs.innerHTML='<p id="note">Search failed. Check your connection.</p>'}
+    if(fahDown)note='Fandango’s catalog couldn’t be reached from this browser, so these results come from Wikipedia.';
+    if(!list.length||withWiki||fahDown){
+      const w=await searchWiki(q,sig);if(sig.aborted)return;
+      const have=new Set(list.map(m=>normT(m.title)+'|'+(m.year||'')));
+      w.forEach(m=>{if(!have.has(normT(m.title)+'|'+(m.year||'')))list.push(m)});
+    }
+  }catch(e){if(e.name!=='AbortError')rs.innerHTML='<p id="note">Search failed. Check your connection.</p>';return}
+  if(sig.aborted)return;
+  rs.textContent='';
+  if(note){const n=document.createElement('p');n.id='note';n.textContent=note;rs.appendChild(n)}
+  if(!list.length){const n=document.createElement('p');n.id='note';n.textContent='No matches. Try fewer words.';rs.appendChild(n);return}
+  list.forEach(m=>{const row=document.createElement('div');row.className='res';row.tabIndex=0;row.appendChild(poster(m));
+    const d=document.createElement('div'),b=document.createElement('b'),sm=document.createElement('small');
+    b.textContent=m.title;sm.textContent=(m.kind==='show'?'TV':'Movie')+(m.year?', '+m.year:'')+(m.fid?' · Fandango':'');d.append(b,sm);row.appendChild(d);
+    row.onclick=()=>choose(m);row.onkeydown=e=>{if(e.key==='Enter')choose(m)};rs.appendChild(row)});
+  if(!withWiki&&!fahDown&&list.some(m=>m.fid)){const more=document.createElement('button');more.className='svc ghost';more.textContent='Not here? Also search Wikipedia';more.onclick=()=>find(q,true);rs.appendChild(more)}
 }
-$('q').addEventListener('input',()=>{clearTimeout(timer);const q=$('q').value.trim();if(q.length<2){$('rs').textContent='';return}timer=setTimeout(()=>find(q),400)});
-$('srch').onclick=()=>{$('search').classList.add('open');$('q').focus()};
+$('q').addEventListener('input',()=>{clearTimeout(timer);const q=$('q').value.trim();if(q.length<2){$('rs').textContent='';return}timer=setTimeout(()=>find(q),250)});
+$('srch').onclick=()=>{fahDown=false;$('search').classList.add('open');$('q').focus()};
 $('sx').onclick=()=>{$('search').classList.remove('open')};
 
 async function choose(m){
@@ -775,6 +823,7 @@ function add(m,svc,mode,pick,art){
     if(all().some(x=>x.id===id)){return}
     const sp=s&&art.seasons.find(x=>x.number===s&&x.image&&x.image.original);
     saved.added.push({id,title:m.title,year:m.year,service:svc,genres:[],poster:sp?sp.image.original:m.poster,order:Date.now()+n,kind:m.kind==='show'?'show':'movie',...(m.kind==='show'?{season:s||'all'}:{})});n++;
+    if(svc==='fandango'&&m.fid)saved.links[id+'|fandango']=fahDetails(m.title,m.fid);
   });
   persist();render();
   toast(n?('Added to '+LABEL[svc]):'Already in your library');
