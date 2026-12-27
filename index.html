@@ -82,6 +82,7 @@ dialog::backdrop{background:#000b}
 #h::after{content:' ⇄';color:var(--dim);font-size:.7em}
 #h:active{background:#1a1b20}
 #h:focus-visible{outline:2px solid var(--prime);outline-offset:2px}
+#bk{max-height:92vh;overflow:auto}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#fff;color:#000;padding:10px 16px;border-radius:999px;font-weight:600;z-index:40;display:none;max-width:90vw;text-align:center}
 </style>
 </head>
@@ -116,6 +117,8 @@ dialog::backdrop{background:#000b}
 <dialog class="panel" id="sc"><div class="fh"><b id="sn"></b><button id="sd">Done</button></div><div id="sl"></div></dialog>
 <dialog class="panel" id="shp"><b>Save this link</b><p class="hint2" id="shi"></p><input id="shf" type="text" placeholder="Search your titles" autocomplete="off" style="width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px"><div id="shl" style="max-height:60vh;overflow:auto;margin:6px 0"></div><button class="svc ghost" id="shc">Cancel</button></dialog>
 <dialog class="sheet" id="ws"><div class="mv" id="wmv"></div><button class="svc f" id="wgf">I have it now: Fandango</button><button class="svc p" id="wgp">I have it now: Prime Video</button><button class="svc ghost" id="wlf">Look it up on Fandango</button><button class="svc ghost" id="wlp">Look it up on Prime Video</button><button class="svc ghost bad" id="wrm">Remove from wish list</button></dialog>
+<input type="file" id="bkf" accept=".json,application/json" hidden>
+<dialog class="panel" id="bk"><b>Back up your list</b><p class="hint2">Your list is saved only inside this browser. Clearing the browser’s site data, or uninstalling and reinstalling the app, erases it. A backup file brings it all back: movies you added, your wish list, links, covers, names and order.</p><p class="hint2" id="bki"></p><button class="svc p" id="bks">Save a backup file</button><button class="svc ghost" id="bksh" hidden>Send the backup to Drive, email…</button><button class="svc ghost" id="bkr">Restore from a backup file</button><button class="svc f" id="bka" hidden>Replace my list with this backup</button><hr style="border:0;border-top:1px solid var(--line);margin:16px 0 8px"><b>Auto-save to GitHub</b><p class="hint2" id="ghi"></p><p class="hint2" id="ghh">One-time setup: on GitHub open Settings, Developer settings, Personal access tokens, Fine-grained tokens, then Generate new token. Pick this repository only and give it “Contents: Read and write”. Paste the token below. The app then saves your list to a side branch of your repository by itself (your site is not rebuilt) and, if this phone ever loses its data, puts the list back on its own. Because the repository is public, anyone who knows it could read the list.</p><input id="ght" type="password" placeholder="Paste your GitHub token" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px"><button class="svc p" id="gho">Turn on auto-save</button><button class="svc ghost" id="ghf" hidden>Turn off auto-save</button><p class="hint2" id="ghn"></p><button class="svc ghost" id="bkx">Close</button></dialog>
 <div id="toast" role="status"></div>
 
 <script>
@@ -125,9 +128,20 @@ const META={};for(const k in META_RAW){const [c,t]=META_RAW[k].split('|');META[k
 const KEY='mymovies.library.v1',$=id=>document.getElementById(id);
 const GENRES=['Holiday','Romance','Comedy','Family','Classic','Drama','Action','Thriller','Sci-Fi','Animation','Musical','Adventure'];
 const LABEL={prime:'Prime Video',fandango:'Fandango'};
-let saved={removed:[],added:[],posters:{},links:{},preferred:'fandango',custom:{},names:{},years:{},meta:{},wish:[]};
-try{const p=JSON.parse(localStorage.getItem(KEY)||'{}');saved.removed=Array.isArray(p.removed)?p.removed:[];saved.added=Array.isArray(p.added)?p.added:[];saved.posters=p.posters&&typeof p.posters==='object'&&!Array.isArray(p.posters)?p.posters:{};saved.links=p.links&&typeof p.links==='object'&&!Array.isArray(p.links)?p.links:{};saved.preferred=p.preferred==='prime'?'prime':'fandango';const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};saved.custom=obj(p.custom);saved.names=obj(p.names);saved.years=obj(p.years);saved.meta=obj(p.meta);saved.wish=Array.isArray(p.wish)?p.wish:[]}catch(e){}
-const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(saved));return true}catch(e){toast('Could not save. Browser storage may be full.');return false}};
+let saved={removed:[],added:[],posters:{},links:{},preferred:'fandango',custom:{},names:{},years:{},meta:{},wish:[],lastBackup:0,updated:0};
+let ghTimer=null,ghBusy=false,ghDirty=false,ghPending=false,restoredNow=false;
+const hadSaved=(()=>{try{return !!localStorage.getItem(KEY)}catch(e){return false}})();
+function applySaved(p){
+  const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+  saved.removed=Array.isArray(p.removed)?p.removed:[];saved.added=Array.isArray(p.added)?p.added:[];
+  saved.posters=obj(p.posters);saved.links=obj(p.links);saved.preferred=p.preferred==='prime'?'prime':'fandango';
+  saved.custom=obj(p.custom);saved.names=obj(p.names);saved.years=obj(p.years);saved.meta=obj(p.meta);
+  saved.wish=Array.isArray(p.wish)?p.wish:[];saved.lastBackup=Number(p.lastBackup)||0;saved.updated=Number(p.updated)||0;
+}
+let loadProblem=false;
+try{const raw=localStorage.getItem(KEY);if(raw)applySaved(JSON.parse(raw))}
+catch(e){loadProblem=true;try{localStorage.setItem(KEY+'.unreadable',localStorage.getItem(KEY)||'')}catch(x){}}   // keep a copy of anything that could not be read
+const persist=()=>{try{saved.updated=Date.now();localStorage.setItem(KEY,JSON.stringify(saved));ghSchedule();return true}catch(e){toast('Could not save. Browser storage may be full.');return false}};
 {let fix=false;const t=x=>(typeof x==='string'&&x.includes('+')&&!/\s/.test(x))?x.replace(/\++/g,' ').trim():x;   // one-time repair of names like Rocky+Balboa
   saved.added.forEach(m=>{const n=t(m.title);if(n!==m.title){m.title=n;fix=true}});
   for(const k in saved.names){const n=t(saved.names[k]);if(n!==saved.names[k]){saved.names[k]=n;fix=true}}
@@ -265,10 +279,115 @@ function why(m,toks){                      // the reason a movie matched when th
   const me=metaFor(m),find=a=>(a||[]).find(x=>hasAll(normT(x),toks));
   return find(me.c)||find(me.t)||find(m.genres)||(me.t||[]).find(x=>variants(toks[0]).some(v=>normT(x).includes(v)))||(me.c||[]).find(x=>variants(toks[0]).some(v=>normT(x).includes(v)))||'';
 }
+/* ---- backup and restore ---- */
+let pendingRestore=null;
+const backupText=()=>JSON.stringify({app:'my-movies',format:1,exported:new Date().toISOString(),saved});
+const backupName=()=>'my-movies-backup-'+new Date().toISOString().slice(0,10)+'.json';
+function refreshBackupInfo(){
+  const n=saved.added.length,w=saved.wish.length;
+  $('bki').textContent=(saved.lastBackup?'Last backup: '+new Date(saved.lastBackup).toLocaleDateString()+'. ':'You have not made a backup yet. ')+'Right now: '+n+' movies you added and '+w+' on your wish list.';
+}
+function openBackup(){pendingRestore=null;$('bka').hidden=true;refreshBackupInfo();ghRefreshInfo();try{$('bksh').hidden=!(navigator.canShare&&navigator.canShare({files:[new File(['x'],'a.json',{type:'application/json'})]}))}catch(e){$('bksh').hidden=true}$('bk').showModal()}
+$('bks').onclick=()=>{
+  saved.lastBackup=Date.now();                // stamped first so the file itself carries the date
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([backupText()],{type:'application/json'}));a.download=backupName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  persist();refreshBackupInfo();toast('Backup file saved to your Downloads');
+};
+$('bksh').onclick=async()=>{try{await navigator.share({files:[new File([backupText()],backupName(),{type:'application/json'})],title:'My Movies backup'});saved.lastBackup=Date.now();persist();refreshBackupInfo()}catch(e){}};
+$('bkr').onclick=()=>$('bkf').click();
+$('bkf').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const d=JSON.parse(await f.text()),p=d&&d.saved?d.saved:d;
+    if(!p||typeof p!=='object'||!(Array.isArray(p.added)||Array.isArray(p.removed)||Array.isArray(p.wish)))throw new Error('bad');
+    pendingRestore=p;
+    $('bki').textContent='Backup'+(d.exported?' from '+new Date(d.exported).toLocaleDateString():'')+': '+(Array.isArray(p.added)?p.added.length:0)+' movies you added, '+(Array.isArray(p.wish)?p.wish.length:0)+' on the wish list. Restoring replaces what is on this phone now.';
+    $('bka').hidden=false;
+  }catch(err){pendingRestore=null;$('bka').hidden=true;$('bki').textContent='That file is not a My Movies backup.'}
+};
+$('bka').onclick=()=>{
+  if(!pendingRestore)return;
+  try{localStorage.setItem(KEY+'.beforeRestore',JSON.stringify(saved))}catch(e){}
+  applySaved(pendingRestore);saved.lastBackup=Date.now();pendingRestore=null;$('bka').hidden=true;
+  if(persist()){render();if(listOpen)drawList();$('bk').close();toast('Backup restored')}
+};
+$('bkx').onclick=()=>$('bk').close();
+/* ---- auto-save to GitHub: a side branch holds a copy, so a wiped phone can restore itself ---- */
+const GH_FILE='my-movies-data.json',GH_BRANCH='my-movies-data';
+function ghRepo(){const m=location.hostname.match(/^([^.]+)\.github\.io$/i);if(!m)return null;const seg=location.pathname.split('/').filter(Boolean);const first=seg[0]&&!/\.[a-z0-9]+$/i.test(seg[0])?seg[0]:null;return{owner:m[1],repo:first||m[1]+'.github.io'}}
+const ghToken=()=>{try{return localStorage.getItem('mymovies.ghtoken')||''}catch(e){return ''}};
+const ghApi=(r,p)=>'https://api.github.com/repos/'+r.owner+'/'+r.repo+p;
+const ghHead=t=>({Accept:'application/vnd.github+json',...(t?{Authorization:'Bearer '+t}:{})});
+function ghNote(t){const e=$('ghn');if(e)e.textContent=t||''}
+function ghRefreshInfo(){
+  const r=ghRepo(),on=!!ghToken();let last='';try{last=localStorage.getItem('mymovies.ghlast')||''}catch(e){}
+  $('ghi').textContent=!r?'Auto-save needs the app to be opened from its GitHub Pages link (yourname.github.io/…).':on?'Auto-save is on for '+r.owner+'/'+r.repo+(last?'. Last saved '+new Date(+last).toLocaleString()+'.':'. Nothing saved yet.'):'Auto-save is off.';
+  $('ght').hidden=$('gho').hidden=$('ghh').hidden=!r||on;$('ghf').hidden=!on;
+}
+function ghSchedule(){
+  if(!ghToken()||!ghRepo())return;
+  ghPending=true;clearTimeout(ghTimer);ghTimer=setTimeout(ghPush,window.GH_DELAY||45000);
+}
+async function ghPush(){
+  const t=ghToken(),r=ghRepo();if(!t||!r)return false;
+  if(ghBusy){ghDirty=true;return false}
+  ghBusy=true;ghPending=false;let ok=false;
+  try{
+    const b64=await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.readAsDataURL(new Blob([backupText()]))});
+    const url=ghApi(r,'/contents/'+GH_FILE),H=ghHead(t);
+    for(let attempt=0;attempt<2&&!ok;attempt++){
+      let sha;const g=await fetch(url+'?ref='+GH_BRANCH,{headers:H});
+      if(g.ok)sha=(await g.json()).sha;else if(g.status!==404)throw new Error('GitHub answered '+g.status);
+      const put=await fetch(url,{method:'PUT',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({message:'My Movies auto-save',content:b64,branch:GH_BRANCH,...(sha?{sha}:{})})});
+      if(put.ok)ok=true;else if(put.status!==409&&put.status!==422)throw new Error('GitHub answered '+put.status);
+    }
+    if(ok){try{localStorage.setItem('mymovies.ghlast',String(Date.now()))}catch(e){}ghNote('');if($('bk').open)ghRefreshInfo()}
+    else ghNote('Could not save to GitHub right now. It will try again after your next change.');
+  }catch(e){ghNote('Could not save to GitHub ('+(e.message||'error')+'). It will try again after your next change.')}
+  finally{ghBusy=false;if(ghDirty){ghDirty=false;ghSchedule()}}
+  return ok;
+}
+async function ghAutoRestore(){
+  const r=ghRepo();if(!r)return;
+  try{
+    const res=await fetch(ghApi(r,'/contents/'+GH_FILE+'?ref='+GH_BRANCH),{headers:{Accept:'application/vnd.github.raw+json'}});
+    if(!res.ok)return;
+    const d=JSON.parse(await res.text()),p=d&&d.saved?d.saved:null;
+    if(!p||!((p.added&&p.added.length)||(p.wish&&p.wish.length)||(p.removed&&p.removed.length)||Object.keys(p.names||{}).length||Object.keys(p.links||{}).length))return;
+    if(!loadProblem&&localStorage.getItem(KEY))return;          // you already started a new list: never overwrite it
+    applySaved(p);restoredNow=true;
+    if(persist()){render();toast('Restored your list from GitHub ('+(p.added||[]).length+' added movies). Turn auto-save back on under Back up.')}
+  }catch(e){}
+}
+$('gho').onclick=async()=>{
+  const t=$('ght').value.trim(),r=ghRepo();
+  if(!r){ghNote('Open the app from its GitHub Pages link first.');return}
+  if(t.length<20){ghNote('Paste the whole token first.');return}
+  ghNote('Checking…');
+  try{
+    const H=ghHead(t),rr=await fetch(ghApi(r,''),{headers:H});
+    if(rr.status===401||rr.status===403)throw new Error('GitHub did not accept that token.');
+    if(rr.status===404)throw new Error('Could not find '+r.owner+'/'+r.repo+'. Make sure the token has access to that repository.');
+    if(!rr.ok)throw new Error('GitHub answered '+rr.status+'.');
+    const info=await rr.json(),br=await fetch(ghApi(r,'/git/ref/heads/'+GH_BRANCH),{headers:H});
+    if(br.status===404){
+      const base=await fetch(ghApi(r,'/git/ref/heads/'+(info.default_branch||'main')),{headers:H});
+      if(!base.ok)throw new Error('Could not read the main branch.');
+      const mk=await fetch(ghApi(r,'/git/refs'),{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({ref:'refs/heads/'+GH_BRANCH,sha:(await base.json()).object.sha})});
+      if(!mk.ok&&mk.status!==422)throw new Error('Could not create the save branch ('+mk.status+'). The token needs “Contents: Read and write”.');
+    }
+    localStorage.setItem('mymovies.ghtoken',t);
+    if(!(await ghPush())){localStorage.removeItem('mymovies.ghtoken');throw new Error('The first save failed. Check that the token has “Contents: Read and write”.')}
+    $('ght').value='';ghRefreshInfo();toast('Auto-save is on');
+  }catch(e){ghNote(e.message||'Something went wrong.')}
+};
+$('ghf').onclick=()=>{try{localStorage.removeItem('mymovies.ghtoken')}catch(e){}clearTimeout(ghTimer);ghPending=false;ghRefreshInfo();toast('Auto-save is off')};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&ghPending){clearTimeout(ghTimer);ghPush()}});
 /* ---- the A to Z list of every movie ---- */
 let listOpen=false;
 function drawList(){
   const q=normT($('lvq').value),box=$('lvl'),items=all();box.textContent='';
+  {const bb=document.createElement('button');bb.className='svc ghost';bb.textContent='Back up or restore my list';bb.onclick=openBackup;box.appendChild(bb)}
   $('lvh').textContent='All movies ('+items.length+')';
   const named=items.filter(m=>m.title).sort(byTitle),blank=items.filter(m=>!m.title);
   const toks=q.split(' ').filter(Boolean),keep=m=>!toks.length||hasAll(haystack(m),toks);
@@ -832,7 +951,14 @@ function add(m,svc,mode,pick,art){
 
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 const baseRender=render;render=function(){baseRender();if(listOpen)drawList()};
+const hadShare=location.search.length>1;
 render();drawF();handleShare();
+if(!hadSaved||loadProblem)ghAutoRestore();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}   // ask the browser not to evict the saved list
+setTimeout(()=>{
+  if(loadProblem)toast('Your saved list could not be read, so this is the starting list. A copy was kept on this phone.');
+  else if(!hadShare&&!restoredNow&&!ghToken()&&saved.added.length+saved.wish.length>=10&&(!saved.lastBackup||Date.now()-saved.lastBackup>14*864e5))toast('Tip: back up your list. Tap the list button, then Back up.');
+},1500);
 </script>
 </body>
 </html>
